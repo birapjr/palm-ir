@@ -8,6 +8,9 @@ You can leave the launcher’s keyboard settings at their defaults.
 
 Disclaimer: This software was developed with the assistance of AI.
 
+<img src="images/open.jpg" alt="Keyboard open" width="200">
+<img src="images/close.jpg" alt="Keyboard closed" width="200">
+
 ## Install and start at boot
 
 1. Fit two AAA batteries in the Palm keyboard, unfold it, and aim its infrared wand at the Cardputer’s receiver.
