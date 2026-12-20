@@ -1,0 +1,109 @@
+#!/bin/sh
+set -eu
+
+unit=palm-ir.service
+driver=/usr/local/bin/palm-ir
+manager=/usr/local/sbin/palm-ir-service
+unit_file=/etc/systemd/system/$unit
+
+usage() {
+    cat <<'EOF'
+Usage:
+  sudo sh palm-ir-service install [DRIVER [SCREEN_USER]]
+  sudo palm-ir-service start|stop|restart|enable|disable
+  palm-ir-service status|logs
+
+install  Install the driver, start it now and enable it at boot.
+start    Start the driver now.
+stop     Stop it until started again or until the next enabled boot.
+restart  Restart it now.
+enable   Enable startup at boot and start the driver now.
+disable  Disable startup at boot and stop the driver now.
+status   Show the systemd service state.
+logs     Follow service messages in the journal. Press Ctrl+C to return.
+EOF
+}
+
+die() {
+    echo "$*" >&2
+    exit 1
+}
+
+# Stage each replacement on its destination filesystem. A running screen
+# shell can finish using the previous executable during an update.
+install_file() {
+    pending=$(mktemp "$2.XXXXXX")
+    install -o root -g root -m "$3" -- "$1" "$pending"
+    mv -fT -- "$pending" "$2"
+    pending=''
+}
+
+case ${1:-} in
+    install)
+        [ "$#" -le 3 ] || { usage >&2; exit 2; }
+        [ "$(id -u)" -eq 0 ] || die "Run the install command with sudo."
+        [ -d /run/systemd/system ] || die "Run the installer on the booted Cardputer with systemd."
+        source_dir=$(dirname -- "$0")
+        if [ "$#" -ge 2 ]; then
+            binary=${2:-"$source_dir/palm-ir"}
+        else
+            binary=$driver
+            for candidate in "$source_dir/palm-ir-aarch64" "$source_dir/palm-ir" "$source_dir/build/palm-ir-aarch64"; do
+                if [ -f "$candidate" ]; then
+                    binary=$candidate
+                    break
+                fi
+            done
+        fi
+        [ -f "$binary" ] && [ -r "$binary" ] || die "Cannot read driver '$binary'. Pass the path to your working palm-ir executable."
+        screen_user=${3:-${SUDO_USER:-pi}}
+        screen_uid=$(id -u -- "$screen_user") || die "Unknown Cardputer login '$screen_user'."
+
+        umask 022
+        mkdir -p /usr/local/bin /usr/local/sbin
+        pending=''
+        trap 'if [ -n "$pending" ]; then rm -f -- "$pending"; fi' EXIT
+        trap 'exit 1' HUP INT TERM
+        install_file "$binary" "$driver" 0755
+        install_file "$0" "$manager" 0755
+        pending=$(mktemp "$unit_file.XXXXXX")
+        cat > "$pending" <<EOF
+[Unit]
+Description=Palm infrared keyboard for Cardputer Zero
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+# The driver uses this UID to reach the login user's on-screen terminal.
+Environment=SUDO_UID=$screen_uid
+ExecStart=$driver --builtin --terminal-symbols /dev/lirc1
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+EOF
+        chmod 0644 "$pending"
+        mv -fT -- "$pending" "$unit_file"
+        pending=''
+        systemctl daemon-reload
+        systemctl enable "$unit"
+        systemctl restart "$unit"
+        echo "Installed $unit for $screen_user. Boot startup is enabled."
+        echo "Check the driver with: sudo palm-ir-service status"
+        ;;
+    start|stop|restart|status|enable|disable|logs)
+        [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+        case $1 in
+            status) exec systemctl --no-pager status "$unit" ;;
+            logs) exec journalctl -u "$unit" -b -f ;;
+            enable|disable) exec systemctl "$1" --now "$unit" ;;
+            *) exec systemctl "$1" "$unit" ;;
+        esac
+        ;;
+    -h|--help|help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

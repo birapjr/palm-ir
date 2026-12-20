@@ -1,0 +1,6 @@
+# Palm key	Linux base EV_KEY (0 for Fn)	edge	alternating pulse and space durations in microseconds
+FN	0	down	655 476 891 1790 150 780 463
+FN	0	down	655 477 892 1788 155 775 489
+1	2	down	654 478 134 463 294 437 359 785 286 847 492
+1	2	up	658 473 142 460 158 578 346 789 282 845 500
+FN	0	up	689 443 762 1922 141 794 457
