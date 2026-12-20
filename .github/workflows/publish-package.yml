@@ -1,0 +1,51 @@
+name: Publish palm-ir.zip
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'build/**'
+      - '.github/workflows/publish-package.yml'
+    tags: ['package-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Zip the contents of build
+        working-directory: build
+        run: |
+          git archive --format=zip --output=../palm-ir.zip HEAD
+          unzip -t ../palm-ir.zip palm-ir-aarch64 palm-ir-service
+
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        with:
+          version: 1.3.0
+
+      - name: Publish to GitHub Packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          package="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tags=latest
+          if [[ "$GITHUB_REF" == refs/tags/package-* ]]; then
+            tags="${GITHUB_REF_NAME#package-},latest"
+          fi
+          oras push "$package:$tags" \
+            --artifact-type application/zip \
+            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "org.opencontainers.image.revision=$GITHUB_SHA" \
+            palm-ir.zip:application/zip
+          oras pull "$package:${tags%%,*}" --output "$RUNNER_TEMP/pulled"
+          cmp palm-ir.zip "$RUNNER_TEMP/pulled/palm-ir.zip"

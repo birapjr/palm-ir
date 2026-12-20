@@ -11,18 +11,23 @@ Disclaimer: This software was developed with the assistance of AI.
 <img src="images/open.jpg" alt="Keyboard open" width="200">
 <img src="images/close.jpg" alt="Keyboard closed" width="200">
 
-## Install and start at boot
+## Install from GitHub Packages and start at boot
 
 1. Fit two AAA batteries in the Palm keyboard, unfold it, and aim its infrared wand at the Cardputer’s receiver.
-2. On **your Mac**, run `make` from this project folder. The first build uses npm (included with Node.js) to install the pinned Zig compiler if it is missing. Copy the ARM64 driver and its service installer to the Cardputer, using your own SSH username and address.
+2. On **your Mac**, install ORAS with `brew install oras`. If the package is private, run `oras login ghcr.io --username YOUR_GITHUB_USERNAME` and enter a classic GitHub personal access token with `read:packages` for an account with package access. Public packages allow anonymous downloads. [ORAS installation](https://oras.land/docs/installation/) · [GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+
+3. Download `palm-ir.zip`, extract the ARM64 Linux driver and service installer, and copy them to the Cardputer. Substitute your SSH username and address in both commands.
 
    ```sh
-   make
-   scp build/palm-ir-aarch64 build/palm-ir-service pi@CardputerZero.local:
+   mkdir -p palm-ir-package
+   cd palm-ir-package
+   oras pull ghcr.io/birapjr/palm-ir:latest
+   unzip -o palm-ir.zip palm-ir-aarch64 palm-ir-service
+   scp palm-ir-aarch64 palm-ir-service pi@CardputerZero.local:
    ssh pi@CardputerZero.local
    ```
 
-3. In the **Cardputer SSH session**, stop any foreground copy of the driver with **Ctrl+C**. Install the service and check its status.
+4. In the **Cardputer SSH session**, stop any foreground copy of the driver with **Ctrl+C**. Install the service and check its status.
 
    ```sh
    sudo sh ~/palm-ir-service install ~/palm-ir-aarch64
@@ -31,7 +36,7 @@ Disclaimer: This software was developed with the assistance of AI.
 
 Look for `active (running)`. Focus a text field or shell on the **Cardputer screen** and type on the Palm. You can disconnect SSH. The driver starts automatically on future boots, and service messages go to the system journal.
 
-**Updating** uses the same copy and install commands. If your working binary is already at `~/palm-ir`, you can pass that path to the installer instead. The installer uses your SSH login as the account for on-screen AltGr symbols. If the screen uses a different login, name it after the binary, for example `sudo sh ~/palm-ir-service install ~/palm-ir-aarch64 alice`.
+**Updating** uses the same download, extraction, copy, and install commands. If your working binary is already at `~/palm-ir`, you can pass that path to the installer instead. The installer uses your SSH login as the account for on-screen AltGr symbols. If the screen uses a different login, name it after the binary, for example `sudo sh ~/palm-ir-service install ~/palm-ir-aarch64 alice`.
 
 ## Manage the systemd service
 
@@ -124,6 +129,14 @@ Save, close the editor, and run `sudo palm-ir-service restart`.
 
 ## Other installation options
 
+**Build on your Mac.** Run `make` from this project folder. The first build uses npm (included with Node.js) to install the pinned Zig compiler if it is missing. Copy the two files below, then follow the Cardputer SSH installation step above.
+
+```sh
+make
+scp build/palm-ir-aarch64 build/palm-ir-service pi@CardputerZero.local:
+ssh pi@CardputerZero.local
+```
+
 **Build on the Cardputer.** If the prebuilt ARM64 binary is unavailable, copy the project folder to the Cardputer. The driver source is in `src/`. On Raspberry Pi OS, run these commands from the project root, alongside the `Makefile`.
 
 ```sh
@@ -135,3 +148,9 @@ sudo sh ./build/palm-ir-service install ./build/palm-ir
 The first line in the service log and the first line before the `palm-ir --terminal` shell prompt show the running version. To change it for a new build, edit `PALM_IR_VERSION` in `src/version.h` and run `make`.
 
 Run `make clean` to remove the contents of `build/`. Run `make` to rebuild the driver and installer.
+
+## Publishing the package
+
+The **Publish palm-ir.zip** workflow publishes the committed contents of `build/` to `ghcr.io/birapjr/palm-ir:latest` when the binaries or the workflow change on `main`. You can also run it from the Actions tab on `main`. Pushing a tag such as `package-0.0.2` publishes the same ZIP as both `0.0.2` and `latest`. To install a specific package version, replace `:latest` in the pull command with its version tag.
+
+GitHub creates new container packages as private. For anonymous downloads, the package owner can change the visibility to **Public** in the package settings. [GitHub package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-your-personal-account)
